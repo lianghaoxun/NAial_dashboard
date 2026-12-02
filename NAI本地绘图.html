@@ -65,6 +65,11 @@ nav{align-items:center;flex-wrap:wrap}
 .custom-size input{width:96px;padding:8px 10px}
 .custom-size small{flex:1 1 100%;margin:0}
 #settingsBtn[data-saved="true"]::after{content:"";display:inline-block;width:6px;height:6px;margin-left:7px;vertical-align:2px;border-radius:50%;background:var(--accent)}
+.upstream-badge{
+  align-self:center;max-width:190px;padding:5px 11px;border-radius:999px;cursor:default;
+  border:1px solid var(--line);background:rgba(255,255,255,.02);color:var(--muted);
+  font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
 
 main{max-width:1120px;margin:0 auto;padding:6px 20px 40px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:16px;align-items:start}
 
@@ -196,6 +201,19 @@ dialog::backdrop{background:rgba(4,7,11,.72);backdrop-filter:blur(4px)}
 #viewer .dialog-body{display:grid;gap:14px;justify-items:center}
 #viewer button{width:auto;padding:9px 20px}
 
+.ghost-btn{
+  width:100%;margin-top:12px;padding:10px;border-radius:11px;cursor:pointer;font-size:14px;font-weight:600;
+  border:1px dashed var(--line-2);background:transparent;color:var(--muted)
+}
+.ghost-btn:hover{border-color:var(--accent);color:var(--accent)}
+.danger-link{
+  width:auto;margin-top:14px;padding:7px 13px;border-radius:9px;cursor:pointer;font-size:13px;
+  border:1px solid var(--line-2);background:transparent;color:var(--muted)
+}
+.danger-link:hover{border-color:#ff8a8a;color:#ff8a8a}
+#upstreamHint{display:block;margin-top:6px;color:var(--muted);font-size:13px}
+#upstreamEditor .field{margin-top:14px}
+
 .toast{
   position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%);
   background:#202a35;border:1px solid var(--line-2);border-radius:999px;padding:10px 18px;
@@ -237,6 +255,7 @@ dialog::backdrop{background:rgba(4,7,11,.72);backdrop-filter:blur(4px)}
   <button id="createBtn" aria-pressed="true">生成</button>
   <button id="historyBtn" aria-pressed="false">本地历史</button>
   <label class="model-picker" for="model">模型<select id="model" form="studio" required></select></label>
+  <span id="upstreamBadge" class="upstream-badge" title="当前使用的上游，在设置里切换"></span>
   <button id="settingsBtn" aria-haspopup="dialog">设置</button>
 </nav>
 
@@ -333,10 +352,33 @@ dialog::backdrop{background:rgba(4,7,11,.72);backdrop-filter:blur(4px)}
 <dialog id="settings" aria-labelledby="settingsTitle">
   <form id="settingsForm" method="dialog" class="dialog-body">
     <h2 id="settingsTitle">设置</h2>
-    <p class="hint">这里填写你自己的中转站密钥，每个用户可不同；只保存在本机浏览器，不会写入服务端配置文件。生成时会随请求发送给本机服务并转发上游。也可用链接预设：<code>?token=你的密钥&amp;model=nai-diffusion-5-curated</code></p>
+    <p class="hint">上游地址与密钥都只保存在当前浏览器，可以自由添加、切换，不受服务端默认限制。生成时按所选上游转发。也可用链接预设：<code>?upstream=https://your-relay.example.com&amp;token=你的密钥&amp;model=nai-diffusion-5-curated</code></p>
+
     <div class="field">
-      <label for="token">中转站密钥（访问口令）</label>
-      <input id="token" type="password" autocomplete="off" placeholder="填写你的中转站密钥">
+      <label for="upstreamPick">上游</label>
+      <select id="upstreamPick"></select>
+      <small id="upstreamHint"></small>
+    </div>
+    <div id="upstreamEditor" hidden>
+      <div class="field">
+        <label for="upstreamName">名称</label>
+        <input id="upstreamName" autocomplete="off" placeholder="例如：我的中转站">
+      </div>
+      <div class="field">
+        <label for="upstreamUrl">上游地址</label>
+        <input id="upstreamUrl" autocomplete="off" placeholder="https://your-relay.example.com">
+      </div>
+      <div class="field">
+        <label for="upstreamKey">该上游的密钥</label>
+        <input id="upstreamKey" type="password" autocomplete="off" placeholder="该上游的中转站密钥">
+      </div>
+      <button type="button" id="upstreamDelete" class="danger-link">删除此上游</button>
+    </div>
+    <button type="button" id="upstreamAdd" class="ghost-btn">+ 新增上游</button>
+
+    <div class="field">
+      <label for="token">默认上游密钥（访问口令）</label>
+      <input id="token" type="password" autocomplete="off" placeholder="选择「服务端默认」时使用">
     </div>
     <p class="hint" id="tokenState" role="status"></p>
     <div class="dialog-actions">
@@ -356,14 +398,35 @@ function saveSettings(patch){settings=Object.assign({},settings,patch);try{local
 let toastTimer;
 function toast(msg){const t=el('toast');t.textContent=msg;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,2400)}
 try{const legacy=localStorage.getItem('nai_studio_token');if(legacy&&!settings.token){saveSettings({token:legacy});localStorage.removeItem('nai_studio_token')}}catch{}
+if(!Array.isArray(settings.upstreams))settings.upstreams=[];
+if(typeof settings.upstreamId!=='string')settings.upstreamId='';
 el('token').value=settings.token||'';
+function upstreamList(){return Array.isArray(settings.upstreams)?settings.upstreams:[]}
+function activeUpstream(){
+  if(!settings.upstreamId)return null;
+  return upstreamList().find(u=>u.id===settings.upstreamId)||null;
+}
+function upstreamLabel(u){return u.name||u.url||'未命名上游'}
+function newUpstreamId(){return 'u'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
 let presetModel=null;
 try{
-  const query=new URLSearchParams(location.search),token=query.get('token')??query.get('apiKey'),model=query.get('model');
-  if(token!==null){saveSettings({token:token.trim()});el('token').value=token.trim()}
+  const query=new URLSearchParams(location.search),token=query.get('token')??query.get('apiKey'),model=query.get('model'),upstream=query.get('upstream');
+  if(upstream!==null&&upstream.trim()){
+    const url=upstream.trim(),list=upstreamList();
+    let item=list.find(u=>String(u.url||'').replace(/\/+$/,'')===url.replace(/\/+$/,''));
+    if(!item){
+      let host=url;try{host=new URL(url).host||url}catch{}
+      item={id:newUpstreamId(),name:host,url,key:''};list.push(item);
+    }
+    if(token!==null)item.key=token.trim();
+    settings.upstreamId=item.id;
+    saveSettings({upstreams:list,upstreamId:item.id});
+  }else if(token!==null){
+    saveSettings({token:token.trim()});el('token').value=token.trim();
+  }
   if(model)presetModel=model;
-  if(token!==null||model){
-    for(const k of ['token','apiKey','model'])query.delete(k);
+  if(token!==null||model||upstream!==null){
+    for(const k of ['token','apiKey','model','upstream'])query.delete(k);
     history.replaceState(null,'',location.pathname+(query.toString()?'?'+query.toString():'')+location.hash);
   }
 }catch{}
@@ -437,18 +500,89 @@ el('confirmTags').onclick=()=>{
   input.setRangeText(prefix+term+suffix,start,end,'end');input.focus();
   input.dispatchEvent(new Event('input',{bubbles:true}));
 };
+function upstreamOptions(){
+  const list=upstreamList();
+  return [{id:'',name:'服务端默认',url:'',key:settings.token||''},...list];
+}
+function fillUpstreamEditor(id){
+  const item=upstreamOptions().find(u=>u.id===id);
+  const custom=!!item&&item.id!=='';
+  el('upstreamEditor').hidden=!custom;
+  el('upstreamName').value=custom?item.name||'':'';
+  el('upstreamUrl').value=custom?item.url||'':'';
+  el('upstreamKey').value=custom?item.key||'':'';
+  el('upstreamHint').textContent=custom
+    ?'将请求转发到这个地址；密钥只保存在本机浏览器，不写入服务端配置。'
+    :'使用服务端配置的默认上游地址；密钥取自下面的「默认上游密钥」。';
+}
+function refreshUpstreamPick(){
+  const pick=el('upstreamPick'),current=settings.upstreamId||'';
+  pick.replaceChildren(...upstreamOptions().map(u=>new Option(u.name||u.url||'未命名上游',u.id)));
+  if(!upstreamOptions().some(u=>u.id===current))settings.upstreamId='';
+  pick.value=settings.upstreamId||'';
+  fillUpstreamEditor(pick.value);
+}
+function bindUpstreamField(field,value){
+  const id=settings.upstreamId;
+  if(!id)return;
+  const list=upstreamList(),item=list.find(u=>u.id===id);
+  if(!item)return;
+  item[field]=value;
+  saveSettings({upstreams:list});
+  if(field==='name'||field==='url'){
+    const option=el('upstreamPick').querySelector(`option[value="${CSS.escape(id)}"]`);
+    if(option)option.textContent=item.name||item.url||'未命名上游';
+    updateUpstreamBadge();
+  }
+}
+el('upstreamName').oninput=()=>bindUpstreamField('name',el('upstreamName').value.trim());
+el('upstreamUrl').oninput=()=>bindUpstreamField('url',el('upstreamUrl').value.trim());
+el('upstreamKey').oninput=()=>bindUpstreamField('key',el('upstreamKey').value);
+el('upstreamPick').onchange=()=>{
+  settings.upstreamId=el('upstreamPick').value;
+  saveSettings({upstreamId:settings.upstreamId});
+  fillUpstreamEditor(settings.upstreamId);
+  updateUpstreamBadge();
+};
+el('upstreamAdd').onclick=()=>{
+  const list=upstreamList(),item={id:newUpstreamId(),name:'上游 '+(list.length+1),url:'',key:''};
+  list.push(item);
+  settings.upstreamId=item.id;
+  saveSettings({upstreams:list,upstreamId:item.id});
+  refreshUpstreamPick();
+  el('upstreamUrl').focus();
+  updateUpstreamBadge();
+};
+el('upstreamDelete').onclick=()=>{
+  const id=settings.upstreamId;
+  if(!id)return;
+  const list=upstreamList().filter(u=>u.id!==id);
+  settings.upstreamId='';
+  saveSettings({upstreams:list,upstreamId:''});
+  refreshUpstreamPick();
+  updateUpstreamBadge();
+  toast('已删除该上游');
+};
+function updateUpstreamBadge(){
+  const item=activeUpstream(),badge=el('upstreamBadge');
+  if(!badge)return;
+  badge.textContent=item?'上游：'+upstreamLabel(item):'上游：服务端默认';
+}
 el('settingsBtn').onclick=()=>{
   el('token').value=settings.token||'';
-  el('tokenState').textContent=settings.token?'当前已保存密钥；留空并保存可清除。':'当前未填写密钥，生成前需要先填写。';
+  el('tokenState').textContent=settings.token?'当前已保存默认上游密钥；留空并保存可清除。':'当前未填写默认上游密钥，生成前需要先填写。';
+  refreshUpstreamPick();
   el('settings').showModal();
 };
 el('settingsForm').addEventListener('submit',event=>{
   if(event.submitter?.value!=='save')return;
   const value=el('token').value.trim();saveSettings({token:value});
   el('settingsBtn').dataset.saved=value?'true':'false';
+  updateUpstreamBadge();
   toast('设置已保存');
 });
 el('settingsBtn').dataset.saved=settings.token?'true':'false';
+updateUpstreamBadge();
 
 let dbPromise;
 function database(){
@@ -563,6 +697,12 @@ el('studio').onsubmit=async event=>{
   if(file&&(file.size>5*1024*1024||!['image/png','image/jpeg'].includes(file.type))){status.textContent='请选择不超过 5 MB 的 PNG 或 JPEG';return;}
   if(!el('negative').disabled&&el('negative').value.trim())body.negative_prompt=el('negative').value.trim();
   if(el('sampler').value)body.sampler=el('sampler').value;
+  const upstream=activeUpstream();
+  if(upstream){
+    if(!upstream.url){status.textContent='该上游还没有填写地址，请到「设置 → 上游」里补充';return;}
+    if(!upstream.key){status.textContent='该上游还没有填写密钥，请到「设置 → 上游」里补充';return;}
+    body.upstream=upstream.url;body.upstreamKey=upstream.key;
+  }
   button.disabled=true;status.textContent=file?'参考图已提交，正在生成…':'正在生成…';
   const mask=el('mask').disabled?null:el('mask').files[0];
   try{
@@ -593,7 +733,7 @@ el('studio').onsubmit=async event=>{
     try{
       const imageResponse=await fetch(src,{credentials:'omit'});if(!imageResponse.ok)throw Error();
       const blob=await imageResponse.blob();const width=img.naturalWidth,height=img.naturalHeight;
-      resultUrl=URL.createObjectURL(blob);img.src=link.href=resultUrl;delete body.image;delete body.mask;
+      resultUrl=URL.createObjectURL(blob);img.src=link.href=resultUrl;delete body.image;delete body.mask;delete body.upstreamKey;
       await changeHistory(s=>s.add({time:Date.now(),width,height,params:body,blob}));
       status.textContent+=' · 已存入本地历史';if(!el('history').hidden)showView(true);
     }catch{status.textContent+=' · 未保存到本地历史，请直接下载备份。'}

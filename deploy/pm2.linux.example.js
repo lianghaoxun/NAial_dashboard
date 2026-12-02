@@ -54,6 +54,8 @@ module.exports = {
         NAI_PORT: 8765,
         NAI_BIND: '127.0.0.1',
         // 上游中转站地址：换成你自己的（需兼容 OpenAI 的 /v1/images/generations）
+        // 注意：用户可在页面「设置 → 上游」里自行切换到其他上游，
+        //       此时会转发到用户填写的地址并使用用户为该上游填的密钥。
         NAI_UPSTREAM: 'https://your-upstream.example.com',
         NAI_MAX_CONCURRENT: 40,
         // 出站密钥由每个用户在页面「设置 → 访问口令」里自行填写，不写入配置。
@@ -61,6 +63,8 @@ module.exports = {
         // NAI_RELAY_KEY: '共享密钥',
         // 可选的页面访问口令（与出站密钥相互独立；不设则不校验）：
         // NAI_ACCESS_TOKEN: '改成你的口令',
+        // 是否允许用户把上游指向内网地址（默认禁止，防 SSRF）：
+        // NAI_ALLOW_PRIVATE_UPSTREAM: '1',
         // 额外允许的域名（逗号分隔，局域网访问时填）：
         // NAI_ALLOWED_HOSTS: 'example.com,192.168.1.10',
         // 额外允许的跨域来源（逗号分隔）：

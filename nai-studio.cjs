@@ -1,16 +1,19 @@
 const http = require('node:http');
+const https = require('node:https');
 const {readFile} = require('node:fs/promises');
+const dns = require('node:dns/promises');
+const net = require('node:net');
 const path = require('node:path');
-const {Readable} = require('node:stream');
 const {pipeline} = require('node:stream/promises');
 const port = Number(process.env.NAI_PORT || 8765);
 const bind = process.env.NAI_BIND || '127.0.0.1';
 const maxConcurrent = Number(process.env.NAI_MAX_CONCURRENT || 40);
 const extraHosts = new Set((process.env.NAI_ALLOWED_HOSTS || '').split(',').map(v => v.trim().toLowerCase()).filter(Boolean));
 const extraOrigins = new Set((process.env.NAI_ALLOWED_ORIGINS || '').split(',').map(v => v.trim().toLowerCase()).filter(Boolean));
-const upstreamBase = (process.env.NAI_UPSTREAM || 'http://127.0.0.1:8000').replace(/\/+$/, '');
+const upstreamBase = normalizeBase(process.env.NAI_UPSTREAM || 'http://127.0.0.1:8000');
 const accessToken = (process.env.NAI_ACCESS_TOKEN || '').trim();
 const relayKey = (process.env.NAI_RELAY_KEY || '').trim();
+const allowPrivateUpstream = /^(1|true|yes|on)$/i.test(String(process.env.NAI_ALLOW_PRIVATE_UPSTREAM || '').trim());
 const {defaultModel, models} = require('./nai-models.config.cjs');
 let active = 0;
 
@@ -41,6 +44,79 @@ function sizeAllowed(rule, size){
   return width >= rule.min && height >= rule.min && width <= rule.max && height <= rule.max &&
     width % rule.multiple === 0 && height % rule.multiple === 0 && width * height <= rule.maxPixels;
 }
+function privateAddress(address){
+  if (net.isIPv4(address)) {
+    const [a, b] = address.split('.').map(Number);
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a >= 224) return true;
+    return false;
+  }
+  const value = address.toLowerCase().replace(/^\[|\]$/g, '');
+  if (value === '::1' || value === '::') return true;
+  if (value.startsWith('::ffff:')) return privateAddress(value.slice(7));
+  if (/^fe[89ab]/.test(value)) return true;
+  if (/^f[cd]/.test(value)) return true;
+  return false;
+}
+function normalizeBase(raw){
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return String(raw || '').replace(/\/+$/, '');
+    return url.origin + url.pathname.replace(/\/+$/, '').replace(/\/v1$/i, '');
+  } catch { return String(raw || '').replace(/\/+$/, ''); }
+}
+async function resolveUpstream(raw){
+  let url;
+  try { url = new URL(raw); } catch { return null; }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+  if (url.username || url.password) return null;
+  if (!url.hostname) return null;
+  const base = normalizeBase(raw);
+  const hostname = url.hostname.replace(/^\[|\]$/g, '');
+  const literal = net.isIP(hostname);
+  let address, family, addresses = [];
+  if (literal) {
+    address = hostname; family = literal;
+  } else {
+    try { addresses = await dns.lookup(hostname, {all: true}); } catch { return null; }
+    if (!addresses.length) return null;
+    address = addresses[0].address; family = addresses[0].family;
+  }
+  // 服务端自己配置的上游不受内网限制；其余按 NAI_ALLOW_PRIVATE_UPSTREAM 判断
+  if (base !== upstreamBase && !allowPrivateUpstream) {
+    if (literal ? privateAddress(address) : addresses.some(item => privateAddress(item.address))) return null;
+  }
+  return {base, address, family};
+}
+function forwardUpstream(target, headers, payload, signal){
+  const url = new URL(target.base + '/v1/images/generations');
+  const secure = url.protocol === 'https:';
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  return new Promise((resolve, reject) => {
+    const request = (secure ? https : http).request({
+      method: 'POST',
+      hostname: host,
+      port: url.port || (secure ? 443 : 80),
+      path: url.pathname + url.search,
+      headers: {...headers, 'Content-Length': Buffer.byteLength(payload)},
+      // 固定到已校验的 IP，避免校验后再次解析造成 DNS 重绑定
+      lookup: (name, options, callback) => {
+        if (options && options.all) callback(null, [{address: target.address, family: target.family}]);
+        else callback(null, target.address, target.family);
+      },
+    }, resolve);
+    request.on('error', reject);
+    request.end(payload);
+    if (signal) {
+      if (signal.aborted) request.destroy();
+      else signal.addEventListener('abort', () => request.destroy(), {once: true});
+    }
+  });
+}
 http.createServer(async (req, res) => {
   let controller, timer;
   const cancel = () => controller.abort();
@@ -56,8 +132,6 @@ http.createServer(async (req, res) => {
     if (!originAllowed(req.headers.origin, req.headers.host) || req.headers['content-type'] !== 'application/json') { res.writeHead(403).end(); return; }
     const clientKey = String(req.headers['x-access-token'] || '').trim();
     if (accessToken && clientKey !== accessToken) { res.writeHead(401, {Connection:'close','Content-Type':'application/json'}).end(JSON.stringify({error:{message:'访问口令不正确'}})); return; }
-    const outboundKey = relayKey || (accessToken ? '' : clientKey);
-    if (!outboundKey) { res.writeHead(401, {Connection:'close','Content-Type':'application/json'}).end(JSON.stringify({error:{message: accessToken ? '服务端缺少出站密钥 NAI_RELAY_KEY' : '请填写中转站密钥（设置 → 访问口令）'}})); return; }
     if (active >= maxConcurrent) { res.writeHead(429, {Connection:'close','Content-Type':'application/json','Retry-After':'5'}).end(JSON.stringify({error:{message:'生成请求已达上限（'+maxConcurrent+'），请稍后重试'}})); return; }
     controller = new AbortController();
     active++;
@@ -66,7 +140,25 @@ http.createServer(async (req, res) => {
     for await (const chunk of req) { length += chunk.length; if (length > 14*1024*1024) { res.writeHead(413).end(); return; } chunks.push(chunk); }
     let body; try { body = JSON.parse(Buffer.concat(chunks)); } catch { res.writeHead(400).end('请求不是 JSON'); return; }
     if (!body || typeof body.prompt !== 'string' || !body.prompt.trim()) { res.writeHead(400).end('请输入提示词'); return; }
-    const {image,prompt,model=defaultModel,size='1024x1024',steps,negative_prompt,sampler} = body;
+    const {image,prompt,model=defaultModel,size='1024x1024',steps,negative_prompt,sampler,upstream,upstreamKey} = body;
+    const customUpstream = typeof upstream === 'string' && upstream.trim() ? upstream.trim() : '';
+    let target;
+    if (customUpstream) {
+      target = await resolveUpstream(customUpstream);
+      if (!target) { res.writeHead(400).end('上游地址不可用，请确认协议为 http/https 且指向公网地址'); return; }
+    } else {
+      target = await resolveUpstream(upstreamBase);
+      if (!target) { res.writeHead(502).end('服务端默认上游地址无效'); return; }
+    }
+    // 自定义上游只使用浏览器带来的密钥，不使用服务端固定的 NAI_RELAY_KEY，避免把服务端密钥发到第三方地址
+    const outboundKey = customUpstream
+      ? (typeof upstreamKey === 'string' ? upstreamKey.trim() : '')
+      : (relayKey || (accessToken ? '' : clientKey));
+    if (!outboundKey) {
+      const message = customUpstream ? '请先在设置里填写该上游的密钥'
+        : (accessToken ? '服务端缺少出站密钥 NAI_RELAY_KEY' : '请填写中转站密钥（设置 → 访问口令）');
+      res.writeHead(401, {Connection:'close','Content-Type':'application/json'}).end(JSON.stringify({error:{message}})); return;
+    }
     const caps=typeof model==='string' && Object.hasOwn(models,model) && models[model];
     if (!caps || !sizeAllowed(caps.sizeRule,size) || (image!==undefined && !caps.reference) || (caps.mask ? !image || !body.mask : body.mask!==undefined) ||
         (steps!==undefined && (!Number.isInteger(steps) || steps<caps.steps.min || steps>caps.steps.max)) ||
@@ -91,10 +183,9 @@ http.createServer(async (req, res) => {
     headers['Content-Type']='application/json'; const payload=JSON.stringify(params);
     timer = setTimeout(cancel, 300000);
     const {signal} = controller;
-    const upstream = await fetch(upstreamBase + '/v1/images/generations', {method:'POST',headers,body:payload,signal});
-    res.writeHead(upstream.status, {'Content-Type':'application/json','Cache-Control':'no-store'});
-    if (upstream.body) await pipeline(Readable.fromWeb(upstream.body), res, {signal});
-    else res.end();
+    const upstreamResponse = await forwardUpstream(target, headers, payload, signal);
+    res.writeHead(upstreamResponse.statusCode, {'Content-Type':'application/json','Cache-Control':'no-store'});
+    await pipeline(upstreamResponse, res, {signal});
   } catch(e) {
     if (!res.destroyed && !res.headersSent) res.writeHead(502).end('中转站请求失败：'+(e.cause?.message || e.message));
     else if (!res.destroyed) res.destroy();
