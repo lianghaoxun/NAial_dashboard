@@ -376,7 +376,7 @@ dialog::backdrop{background:rgba(4,7,11,.72);backdrop-filter:blur(4px)}
     </div>
     <button type="button" id="upstreamAdd" class="ghost-btn">+ 新增上游</button>
 
-    <div class="field">
+    <div class="field" id="tokenField">
       <label for="token">默认上游密钥（访问口令）</label>
       <input id="token" type="password" autocomplete="off" placeholder="选择「服务端默认」时使用">
     </div>
@@ -400,6 +400,7 @@ function toast(msg){const t=el('toast');t.textContent=msg;t.hidden=false;clearTi
 try{const legacy=localStorage.getItem('nai_studio_token');if(legacy&&!settings.token){saveSettings({token:legacy});localStorage.removeItem('nai_studio_token')}}catch{}
 if(!Array.isArray(settings.upstreams))settings.upstreams=[];
 if(typeof settings.upstreamId!=='string')settings.upstreamId='';
+let backendMode=false;
 el('token').value=settings.token||'';
 function upstreamList(){return Array.isArray(settings.upstreams)?settings.upstreams:[]}
 function activeUpstream(){
@@ -502,7 +503,8 @@ el('confirmTags').onclick=()=>{
 };
 function upstreamOptions(){
   const list=upstreamList();
-  return [{id:'',name:'服务端默认',url:'',key:settings.token||''},...list];
+  // 静态部署（GitHub Pages 等）没有服务端，只能使用浏览器直连的上游
+  return backendMode?[{id:'',name:'服务端默认',url:'',key:settings.token||''},...list]:list;
 }
 function fillUpstreamEditor(id){
   const item=upstreamOptions().find(u=>u.id===id);
@@ -512,8 +514,8 @@ function fillUpstreamEditor(id){
   el('upstreamUrl').value=custom?item.url||'':'';
   el('upstreamKey').value=custom?item.key||'':'';
   el('upstreamHint').textContent=custom
-    ?'将请求转发到这个地址；密钥只保存在本机浏览器，不写入服务端配置。'
-    :'使用服务端配置的默认上游地址；密钥取自下面的「默认上游密钥」。';
+    ?(backendMode?'将请求转发到这个地址；密钥只保存在本机浏览器，不写入服务端配置。':'浏览器会直接请求这个地址（该上游需允许跨域 CORS）；密钥只保存在本机浏览器。')
+    :(backendMode?'使用服务端配置的默认上游地址；密钥取自下面的「默认上游密钥」。':'当前为静态部署，请点「+ 新增上游」填写地址与密钥后再生成。');
 }
 function refreshUpstreamPick(){
   const pick=el('upstreamPick'),current=settings.upstreamId||'';
@@ -566,10 +568,11 @@ el('upstreamDelete').onclick=()=>{
 function updateUpstreamBadge(){
   const item=activeUpstream(),badge=el('upstreamBadge');
   if(!badge)return;
-  badge.textContent=item?'上游：'+upstreamLabel(item):'上游：服务端默认';
+  badge.textContent=item?'上游：'+upstreamLabel(item):(backendMode?'上游：服务端默认':'上游：未选择');
 }
 el('settingsBtn').onclick=()=>{
   el('token').value=settings.token||'';
+  el('tokenState').hidden=!backendMode;
   el('tokenState').textContent=settings.token?'当前已保存默认上游密钥；留空并保存可清除。':'当前未填写默认上游密钥，生成前需要先填写。';
   refreshUpstreamPick();
   el('settings').showModal();
@@ -666,7 +669,13 @@ function refreshSizeHelp(){
   el('sizeHelp').textContent=ok?'✓ 尺寸可用':'✕ 宽高须为 64 的倍数，各边 64–2048，总像素不超过 1MP（1048576）';
   el('sizeHelp').style.color=ok?'':'#ff9a9a';
 }
-if(location.protocol!=='file:')fetch('/models').then(r=>{if(!r.ok)throw Error();return r.json()}).then(data=>{
+async function loadCatalog(){
+  for(const url of ['/models','models.json']){
+    try{const r=await fetch(url);if(!r.ok)continue;const data=await r.json();backendMode=url==='/models';return data}catch{}
+  }
+  throw Error('catalog');
+}
+if(location.protocol!=='file:')loadCatalog().then(data=>{
   catalog=data;
   el('model').replaceChildren(...Object.entries(data).map(([id,c])=>new Option(c.label,id)));
   const initial=(settings.model&&data[settings.model])?settings.model:((presetModel&&data[presetModel])?presetModel:Object.keys(data)[0]);
@@ -680,8 +689,8 @@ if(location.protocol!=='file:')fetch('/models').then(r=>{if(!r.ok)throw Error();
     refreshSizeHelp();
   };
   for(const id of ['sizeW','sizeH'])el(id).oninput=()=>{refreshSizeHelp();if(sizeValid(currentSize(),catalog[el('model').value]))saveSettings({size:currentSize()})};
-  applyModel();el('submitBtn').disabled=false;
-}).catch(()=>{el('status').textContent='无法加载模型能力，请确认工作台服务已更新后刷新。'});
+  applyModel();el('tokenField').hidden=!backendMode;refreshUpstreamPick();updateUpstreamBadge();el('submitBtn').disabled=false;
+}).catch(()=>{el('status').textContent=location.protocol==='file:'?'请通过 HTTP 访问本页面（静态部署请确认 models.json 与页面同目录）。':'无法加载模型能力，请确认工作台服务已更新后刷新。'});
 el('studio').onsubmit=async event=>{
   event.preventDefault();const status=el('status'),button=el('submitBtn'),file=el('ref').files[0];
   if(!catalog||button.disabled)return;
@@ -701,7 +710,9 @@ el('studio').onsubmit=async event=>{
   if(upstream){
     if(!upstream.url){status.textContent='该上游还没有填写地址，请到「设置 → 上游」里补充';return;}
     if(!upstream.key){status.textContent='该上游还没有填写密钥，请到「设置 → 上游」里补充';return;}
-    body.upstream=upstream.url;body.upstreamKey=upstream.key;
+    if(backendMode){body.upstream=upstream.url;body.upstreamKey=upstream.key;}
+  }else if(!backendMode){
+    status.textContent='静态部署下请先在「设置 → 上游」里新增上游并填写地址与密钥';return;
   }
   button.disabled=true;status.textContent=file?'参考图已提交，正在生成…':'正在生成…';
   const mask=el('mask').disabled?null:el('mask').files[0];
@@ -719,8 +730,19 @@ el('studio').onsubmit=async event=>{
         if(body[key].length>22+4*Math.ceil(5*1024*1024/3))throw Error('参考图转换为 PNG 后超过 5 MB');
       }else throw Error('蒙版须为 PNG');
     }
-    const headers={'Content-Type':'application/json'};const token=el('token').value.trim();if(token)headers['X-Access-Token']=token;
-    const response=await fetch('/generate',{method:'POST',headers,body:JSON.stringify(body)});
+    let response;
+    if(backendMode){
+      const headers={'Content-Type':'application/json'};const token=el('token').value.trim();if(token)headers['X-Access-Token']=token;
+      response=await fetch('/generate',{method:'POST',headers,body:JSON.stringify(body)});
+    }else{
+      // 静态部署：浏览器直连所选上游（需上游允许跨域 CORS）
+      const params={prompt:body.prompt,model:body.model,n:1,response_format:'b64_json'};
+      for(const key of ['size','steps','negative_prompt','sampler'])if(body[key]!==undefined)params[key]=body[key];
+      if(body.image)params.image=body.image;
+      if(body.mask)params.mask=body.mask;
+      if(body.image&&!caps.mask){params.strength=0.18;params.noise=0;}
+      response=await fetch(upstream.url.replace(/\/+$/,'')+'/v1/images/generations',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+upstream.key},body:JSON.stringify(params)});
+    }
     const raw=await response.text();let data;try{data=JSON.parse(raw)}catch{throw Error('HTTP '+response.status+' · '+raw.slice(0,200))}
     if(!response.ok||data.error)throw Error('HTTP '+response.status+' · '+(data.error?.message||data.detail||raw.slice(0,200)));
     const item=data.data?.[0];const src=item?.b64_json?'data:image/png;base64,'+item.b64_json:item?.url;
