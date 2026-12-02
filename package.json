@@ -1,0 +1,28 @@
+{
+  "name": "nai-studio",
+  "version": "1.0.0",
+  "description": "NAI 绘图工作台 —— 本地运行的 NovelAI 兼容绘图前端，一份 HTML + 一个 Node 服务，无需构建",
+  "keywords": [
+    "novelai",
+    "image-generation",
+    "ai-art",
+    "local-first",
+    "openai-compatible"
+  ],
+  "license": "MIT",
+  "author": "lianghaoxun",
+  "type": "commonjs",
+  "main": "nai-studio.cjs",
+  "scripts": {
+    "start": "node nai-studio.cjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "files": [
+    "nai-studio.cjs",
+    "nai-models.config.cjs",
+    "NAI本地绘图.html"
+  ],
+  "dependencies": {}
+}

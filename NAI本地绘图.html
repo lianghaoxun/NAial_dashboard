@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>NAI 绘图工作台</title>
+<style>
+:root{
+  --bg:#0b0e12;--bg-glow:#18212c;--card:#151c24;--card-2:#1a222b;--line:#242e39;--line-2:#33404e;
+  --text:#edf1f6;--muted:#93a0b0;--accent:#f2c879;--accent-2:#e6b25a;--accent-ink:#231a07;
+  --radius:16px;--shadow:0 30px 70px -50px #000;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;min-height:100vh;color:var(--text);
+  background:
+    radial-gradient(900px 420px at 12% -12%,rgba(242,200,121,.14),transparent 62%),
+    radial-gradient(760px 420px at 88% -18%,rgba(110,160,255,.12),transparent 60%),
+    var(--bg);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  padding-bottom:env(safe-area-inset-bottom);
+}
+h1,h2,h3,p{margin:0}
+button,input,select,textarea{font:inherit}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+header{max-width:1120px;margin:0 auto;padding:30px 20px 14px;display:flex;align-items:center;gap:14px}
+.badge{
+  width:44px;height:44px;flex:0 0 auto;border-radius:13px;display:grid;place-items:center;
+  background:linear-gradient(160deg,var(--accent),#c98f3d);color:var(--accent-ink);
+  font-weight:800;font-size:15px;letter-spacing:.5px;box-shadow:0 10px 24px -14px rgba(242,200,121,.9)
+}
+h1{font-size:clamp(19px,4.4vw,24px);letter-spacing:-.01em;line-height:1.25}
+.tagline{color:var(--muted);font-size:13px;margin-top:3px}
+
+nav{
+  position:sticky;top:0;z-index:6;max-width:1120px;margin:0 auto;padding:10px 20px 12px;
+  display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;
+  background:linear-gradient(180deg,rgba(11,14,18,.96),rgba(11,14,18,.72) 70%,transparent);
+  backdrop-filter:blur(10px)
+}
+nav::-webkit-scrollbar{display:none}
+nav button{
+  flex:0 0 auto;width:auto;margin:0;padding:9px 18px;border-radius:999px;cursor:pointer;
+  border:1px solid var(--line);background:rgba(255,255,255,.02);color:var(--muted);font-weight:600;
+  transition:background .18s,color .18s,border-color .18s,transform .18s
+}
+nav button:hover{color:var(--text);border-color:var(--line-2)}
+nav button[aria-pressed="true"]{
+  background:linear-gradient(180deg,var(--accent),var(--accent-2));border-color:transparent;color:var(--accent-ink)
+}
+nav{align-items:center;flex-wrap:wrap}
+.model-picker{display:flex;align-items:center;gap:8px;margin:0 0 0 auto}
+.model-picker select{width:auto}
+@media(max-width:620px){.model-picker{order:1;width:100%}.model-picker select{flex:1}#settingsBtn{margin-left:auto}}
+.params{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:16px 0}
+.params small{display:block;color:var(--muted);line-height:1.5;margin-top:5px}
+.params .wide{grid-column:1/-1}
+.params :disabled{opacity:.8}
+.custom-size{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.custom-size label{display:flex;align-items:center;gap:6px;margin:0;font-size:12px;color:var(--muted)}
+.custom-size input{width:96px;padding:8px 10px}
+.custom-size small{flex:1 1 100%;margin:0}
+#settingsBtn[data-saved="true"]::after{content:"";display:inline-block;width:6px;height:6px;margin-left:7px;vertical-align:2px;border-radius:50%;background:var(--accent)}
+
+main{max-width:1120px;margin:0 auto;padding:6px 20px 40px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:16px;align-items:start}
+
+form,section{
+  background:linear-gradient(180deg,var(--card-2),var(--card));border:1px solid var(--line);
+  border-radius:var(--radius);padding:22px;box-shadow:var(--shadow)
+}
+h2{font-size:15px;letter-spacing:.06em;text-transform:uppercase;color:#c3ceda;font-weight:700;margin-bottom:4px}
+
+.field{margin-top:16px}
+label,summary{display:block;margin-bottom:7px;font-size:13px;font-weight:600;color:#c2cddb;letter-spacing:.01em}
+input,select,textarea{
+  width:100%;padding:11px 13px;background:#0e1319;color:var(--text);
+  border:1px solid var(--line);border-radius:11px;font-size:15px;transition:border-color .18s,box-shadow .18s
+}
+textarea{resize:vertical;min-height:110px;line-height:1.6}
+input:hover,select:hover,textarea:hover{border-color:var(--line-2)}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(242,200,121,.16)}
+input:disabled,select:disabled,textarea:disabled{opacity:.45;cursor:not-allowed}
+input[type=file]{padding:8px;font-size:13px;color:var(--muted)}
+input[type=file]::file-selector-button{
+  margin-right:10px;padding:7px 12px;border:1px solid var(--line-2);border-radius:8px;
+  background:#1d2631;color:var(--text);font-size:13px;cursor:pointer
+}
+select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 18px) 19px,calc(100% - 13px) 19px;background-size:5px 5px,5px 5px;background-repeat:no-repeat;padding-right:36px}
+
+details{margin-top:16px;border:1px solid var(--line);border-radius:12px;padding:0 14px;background:rgba(255,255,255,.015)}
+summary{margin:0;padding:12px 0;cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;color:#c2cddb}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";color:var(--muted);font-weight:700}
+details[open] summary::after{content:"–"}
+details[open]{padding-bottom:14px}
+details>label:first-of-type{margin-top:10px}
+
+.prompt-tools{display:flex;flex-wrap:wrap;gap:8px}
+.prompt-tools button,.custom-row button{border:1px solid var(--accent);border-radius:10px;background:#322b20;color:var(--accent);padding:9px 16px;cursor:pointer;font-weight:650}
+.prompt-tools button:hover,.custom-row button:hover{background:#433522}
+#artistHelp,#artistDraftHelp,#negativeHelp{display:block;margin-top:6px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+#negative{min-height:76px}
+#tagPicker{max-width:640px;max-height:88vh;max-height:88dvh}
+#tagPicker[open]{display:flex;flex-direction:column}
+.picker-scroll{overflow:auto;min-height:0}
+.chips,.custom-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.picker-library{display:grid;grid-template-columns:minmax(0,1fr) clamp(76px,22%,145px);gap:12px;margin-top:14px;height:clamp(128px,34vh,340px)}
+#tagList,#tagGroups{overflow:auto;align-content:flex-start;padding:3px;overscroll-behavior:contain}
+#tagGroups{display:flex;flex-flow:column nowrap;align-items:stretch;border-left:1px solid var(--line-2);padding-left:8px}
+#tagGroups button{flex:none;border-radius:8px}
+@media(max-width:560px){#tagPicker{width:calc(100% - 12px)}#tagPicker .dialog-body,#tagPicker .picker-footer{padding:12px}.picker-library{gap:6px}#tagGroups button{padding:7px 4px}}
+.chips button{max-width:100%;overflow-wrap:anywhere;border:1px solid var(--line-2);background:var(--bg);color:var(--text);border-radius:999px;padding:6px 12px;cursor:pointer;font-size:14px}
+.chips button:hover,.chips button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.chips button[aria-pressed=true]{background:#382e20}
+.chips small{color:var(--muted);margin-left:6px}
+.custom-row{flex-wrap:nowrap}.custom-row input{min-width:0;flex:1}
+.picker-footer{padding:12px 20px 16px;border-top:1px solid var(--line-2)}
+#pickedTags{max-height:16vh;overflow:auto;padding:3px}
+.picker-footer .dialog-actions{margin-top:10px}
+#confirmTags:disabled{opacity:.5;cursor:not-allowed}
+
+#modelNote{display:block;margin-top:12px;color:var(--muted);font-size:12.5px;line-height:1.6;
+  border-left:2px solid var(--line-2);padding-left:10px}
+
+#submitBtn{
+  width:100%;margin-top:20px;padding:14px;border:0;border-radius:12px;cursor:pointer;
+  background:linear-gradient(180deg,#f6d994,var(--accent-2));color:var(--accent-ink);
+  font-weight:800;font-size:16px;letter-spacing:.02em;box-shadow:0 16px 34px -22px rgba(242,200,121,.95);
+  transition:transform .16s,filter .16s,box-shadow .16s
+}
+#submitBtn:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.04)}
+#submitBtn:not(:disabled):active{transform:translateY(0);filter:brightness(.98)}
+#submitBtn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+
+#status{color:var(--muted);font-size:13.5px;margin-top:6px;overflow-wrap:anywhere}
+#result{margin-top:14px}
+#result img{display:block;width:100%;border-radius:12px;border:1px solid var(--line);background:#0b0f14}
+#result a{display:inline-block;margin-top:12px;color:var(--accent);font-weight:600;text-decoration:none}
+#result a:hover{text-decoration:underline}
+#result:empty::before{
+  content:"生成结果会显示在这里";
+  display:grid;place-items:center;min-height:230px;border:1px dashed var(--line-2);
+  border-radius:12px;color:#5f6b7a;font-size:13.5px;background:rgba(255,255,255,.012)
+}
+
+.history{max-width:1120px;margin:0 auto;padding:0 20px 44px}
+.history-inner{background:linear-gradient(180deg,var(--card-2),var(--card));border:1px solid var(--line);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow)}
+.history h2{margin-bottom:6px}
+.history .hint{color:var(--muted);font-size:12.5px}
+#historyStatus{color:var(--muted);font-size:13.5px;margin-top:10px}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;margin-top:14px}
+.gallery article{
+  background:#111820;border:1px solid var(--line);border-radius:14px;padding:10px;
+  display:flex;flex-direction:column;gap:8px;min-width:0;transition:border-color .18s,transform .18s
+}
+.gallery article:hover{border-color:var(--line-2);transform:translateY(-2px)}
+.gallery img{display:block;width:100%;aspect-ratio:1;object-fit:contain;background:#0a0e13;border-radius:10px}
+.gallery small{color:var(--muted);font-size:12px;line-height:1.5}
+.gallery p{color:#c7d1dd;font-size:13px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;max-height:6.4em;overflow:auto}
+.gallery .actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto}
+.gallery a{color:var(--accent);font-size:13px;font-weight:600;text-decoration:none}
+.gallery a:hover{text-decoration:underline}
+.gallery .del{
+  width:auto;margin:0;padding:5px 11px;border-radius:8px;border:1px solid var(--line-2);
+  background:transparent;color:var(--muted);font-size:12.5px;cursor:pointer
+}
+.gallery .del:hover{border-color:var(--danger);color:var(--danger)}
+#more{
+  width:auto;margin-top:16px;padding:9px 18px;border-radius:999px;cursor:pointer;
+  border:1px solid var(--line-2);background:#141b23;color:var(--text);font-size:14px
+}
+#more:hover{border-color:var(--accent);color:var(--accent)}
+
+dialog{
+  border:1px solid var(--line-2);border-radius:18px;background:linear-gradient(180deg,#1a222c,#141b23);
+  color:var(--text);padding:0;max-width:460px;width:calc(100% - 32px);box-shadow:0 40px 90px -50px #000
+}
+dialog::backdrop{background:rgba(4,7,11,.72);backdrop-filter:blur(4px)}
+.dialog-body{padding:22px}
+.dialog-body h2{text-transform:none;letter-spacing:0;font-size:17px}
+.dialog-body .hint{color:var(--muted);font-size:13px;margin-top:6px}
+.dialog-body .hint code{background:#0e1319;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:12px}
+.dialog-actions{display:flex;gap:10px;margin-top:20px}
+.dialog-actions button{
+  flex:1;margin:0;padding:11px;border-radius:11px;cursor:pointer;font-weight:600;
+  border:1px solid var(--line-2);background:transparent;color:var(--text)
+}
+.dialog-actions button.primary{
+  border:0;background:linear-gradient(180deg,#f6d994,var(--accent-2));color:var(--accent-ink);font-weight:800
+}
+#viewer img{display:block;max-width:min(92vw,900px);max-height:74vh;margin:auto;border-radius:12px}
+#viewer .dialog-body{display:grid;gap:14px;justify-items:center}
+#viewer button{width:auto;padding:9px 20px}
+
+.toast{
+  position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%);
+  background:#202a35;border:1px solid var(--line-2);border-radius:999px;padding:10px 18px;
+  font-size:13.5px;color:var(--text);box-shadow:0 20px 40px -22px #000;z-index:30;max-width:calc(100% - 32px)
+}
+
+@media (max-width:860px){
+  header{padding:22px 16px 10px}
+  nav{padding:8px 16px 10px}
+  main{grid-template-columns:1fr;padding:6px 16px 32px}
+  form,section{padding:18px}
+  .history{padding:0 16px 36px}
+  .history-inner{padding:18px}
+}
+@media (max-width:560px){
+  .badge{width:40px;height:40px;border-radius:12px;font-size:14px}
+  #settings{margin:auto 0 0;width:100%;max-width:none;border-radius:20px 20px 0 0;border-bottom:0}
+  .gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .gallery article{padding:8px;border-radius:12px}
+  .gallery .actions{flex-direction:column;align-items:stretch}
+  .gallery .del{width:100%}
+  .toast{bottom:calc(14px + env(safe-area-inset-bottom))}
+}
+@media (prefers-reduced-motion:reduce){
+  *{transition:none!important;animation:none!important}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="badge" aria-hidden="true">V5</div>
+  <div>
+    <h1>NAI 绘图工作台</h1>
+    <p class="tagline">NovelAI Diffusion V5 · 单张生成</p>
+  </div>
+</header>
+
+<nav aria-label="工作区">
+  <button id="createBtn" aria-pressed="true">生成</button>
+  <button id="historyBtn" aria-pressed="false">本地历史</button>
+  <label class="model-picker" for="model">模型<select id="model" form="studio" required></select></label>
+  <button id="settingsBtn" aria-haspopup="dialog">设置</button>
+</nav>
+
+<main id="create">
+  <form id="studio">
+    <h2>创作设置</h2>
+    <div class="field">
+      <label for="prompt">提示词</label>
+      <textarea id="prompt" rows="7" required>Two adult women in an ancient fantasy library, one blonde wearing a white royal dress holding a magic book, the other with short black hair in a gothic dress, warm golden lighting, anime illustration.</textarea>
+    </div>
+    <div class="field" id="artistDraftField" hidden>
+      <label for="artistDraft">本次画师串</label>
+      <input id="artistDraft" aria-describedby="artistDraftHelp">
+      <small id="artistDraftHelp">仅在生成时追加；清空可不使用画师，不会更改默认值。</small>
+    </div>
+    <div class="field">
+      <label for="negative">负面提示词</label>
+      <textarea id="negative" rows="3" aria-describedby="negativeHelp" disabled></textarea>
+      <small id="negativeHelp"></small>
+    </div>
+    <div class="field">
+      <div class="prompt-tools">
+        <button type="button" id="promptTerms" aria-haspopup="dialog" aria-controls="tagPicker">插入词条</button>
+        <button type="button" id="defaultArtists" aria-haspopup="dialog" aria-controls="tagPicker" aria-describedby="artistHelp">默认画师串</button>
+      </div>
+      <small id="artistHelp"></small>
+    </div>
+    <div class="field"><label for="ref">参考图（可选，PNG / JPEG，最大 5 MB）</label><input id="ref" type="file" accept="image/png,image/jpeg"></div>
+    <div class="field" id="maskGroup" hidden>
+      <label for="mask">黑白蒙版（PNG，与原图及所选尺寸一致）</label>
+      <input type="file" id="mask" accept="image/png">
+    </div>
+    <small id="modelNote" role="status"></small>
+    <div class="params">
+      <div><label for="steps">步数</label><input id="steps" type="number" min="1" max="28" step="1" aria-describedby="stepsHelp"><small id="stepsHelp"></small></div>
+      <div><label for="sampler">采样器</label><select id="sampler" aria-describedby="samplerHelp"></select><small id="samplerHelp"></small></div>
+      <div class="wide"><label for="size">尺寸</label><select id="size"></select>
+        <div class="custom-size" id="customSize" hidden>
+          <label for="sizeW">宽<input id="sizeW" type="number" min="64" max="2048" step="64" value="1024"></label>
+          <label for="sizeH">高<input id="sizeH" type="number" min="64" max="2048" step="64" value="1024"></label>
+          <small id="sizeHelp"></small>
+        </div>
+      </div>
+    </div>
+    <button id="submitBtn" disabled>生成图片</button>
+  </form>
+
+  <section aria-labelledby="resultTitle">
+    <h2 id="resultTitle">生成结果</h2>
+    <p id="status" role="status">等待提交 · 默认 1024 × 1024</p>
+    <div id="result"></div>
+  </section>
+</main>
+
+<div class="history" id="history" hidden>
+  <div class="history-inner">
+    <h2>历史生成图</h2>
+    <p class="hint">仅保存在当前浏览器。清除站点数据或退出无痕会话可能丢失历史；重要作品请下载备份。</p>
+    <p id="historyStatus" role="status"></p>
+    <div class="gallery" id="historyList"></div>
+    <button id="more" hidden>加载更多</button>
+  </div>
+</div>
+
+<dialog id="viewer" aria-label="图片预览"><div class="dialog-body">
+  <img alt="历史生成图原图">
+  <form method="dialog"><button>关闭预览</button></form>
+</div></dialog>
+
+<dialog id="tagPicker" aria-labelledby="pickerTitle">
+  <div class="dialog-body picker-scroll">
+    <h2 id="pickerTitle"></h2>
+    <label for="tagSearch">搜索标签</label>
+    <input type="search" id="tagSearch" placeholder="搜索中文或英文" autofocus>
+    <div id="targetGroup"><label for="tagTarget">写入位置</label>
+      <select id="tagTarget"><option value="prompt">正向提示词</option><option value="negative" id="negativeTarget" disabled>负面提示词</option></select>
+    </div>
+    <div class="picker-library">
+      <div class="chips" id="tagList" role="group" aria-label="可选标签"></div>
+      <div class="chips" id="tagGroups" role="group" aria-label="标签分类"></div>
+    </div>
+    <div id="customGroup" hidden>
+      <label for="customArtist">自定义画师标签</label>
+      <div class="custom-row"><input id="customArtist" placeholder="多个标签用逗号分隔"><button type="button" id="addArtist">添加</button></div>
+    </div>
+  </div>
+  <div class="picker-footer">
+    <small id="pickedCount" role="status"></small>
+    <div id="pickedTags" class="chips" role="group" aria-label="已选标签，点击移除"></div>
+    <div class="dialog-actions"><button id="cancelTags" type="button">取消</button><button id="confirmTags" type="button" class="primary"></button></div>
+  </div>
+</dialog>
+
+<dialog id="settings" aria-labelledby="settingsTitle">
+  <form id="settingsForm" method="dialog" class="dialog-body">
+    <h2 id="settingsTitle">设置</h2>
+    <p class="hint">这里填写你自己的中转站密钥，每个用户可不同；只保存在本机浏览器，不会写入服务端配置文件。生成时会随请求发送给本机服务并转发上游。也可用链接预设：<code>?token=你的密钥&amp;model=nai-diffusion-5-curated</code></p>
+    <div class="field">
+      <label for="token">中转站密钥（访问口令）</label>
+      <input id="token" type="password" autocomplete="off" placeholder="填写你的中转站密钥">
+    </div>
+    <p class="hint" id="tokenState" role="status"></p>
+    <div class="dialog-actions">
+      <button type="submit" value="cancel" formnovalidate>取消</button>
+      <button type="submit" value="save" class="primary">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+const el=id=>document.getElementById(id);
+let settings={};
+try{settings=JSON.parse(localStorage.getItem('nai_studio_settings')||'{}')||{}}catch{settings={}}
+function saveSettings(patch){settings=Object.assign({},settings,patch);try{localStorage.setItem('nai_studio_settings',JSON.stringify(settings))}catch{}}
+let toastTimer;
+function toast(msg){const t=el('toast');t.textContent=msg;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,2400)}
+try{const legacy=localStorage.getItem('nai_studio_token');if(legacy&&!settings.token){saveSettings({token:legacy});localStorage.removeItem('nai_studio_token')}}catch{}
+el('token').value=settings.token||'';
+let presetModel=null;
+try{
+  const query=new URLSearchParams(location.search),token=query.get('token')??query.get('apiKey'),model=query.get('model');
+  if(token!==null){saveSettings({token:token.trim()});el('token').value=token.trim()}
+  if(model)presetModel=model;
+  if(token!==null||model){
+    for(const k of ['token','apiKey','model'])query.delete(k);
+    history.replaceState(null,'',location.pathname+(query.toString()?'?'+query.toString():'')+location.hash);
+  }
+}catch{}
+function artistSuffix(){return typeof settings.defaultArtists==='string'?settings.defaultArtists.trim():''}
+const termLibrary=[
+  ['光影','柔光','soft lighting'],['光影','逆光','backlighting'],['光影','黄金时刻','golden hour'],
+  ['构图','特写','close-up'],['构图','全身像','full body'],['构图','俯视','from above'],
+  ['场景','精细背景','detailed background'],['场景','夜空','night sky'],['场景','森林','forest'],
+  ['媒介','水彩','watercolor'],['媒介','铅笔素描','pencil sketch'],['媒介','像素画','pixel art']
+];
+const artistLibrary=[['日本版画','葛饰北斋','katsushika hokusai'],['日本版画','歌川广重','utagawa hiroshige'],['西方绘画','莫奈','claude monet'],['西方绘画','梵高','vincent van gogh']];
+const splitTags=value=>value.split(/[,，\n]/).map(s=>s.trim()).filter(Boolean);
+const picker=el('tagPicker');let draft;
+function updateArtistHelp(){
+  const saved=artistSuffix();el('artistDraft').value=saved;el('artistDraftField').hidden=!saved;
+  el('artistHelp').textContent=saved?'已保存默认画师：'+saved:'尚未设置默认画师；保存后将填入本次画师串。';
+}
+updateArtistHelp();
+function openPicker(artists){
+  const selected=new Set(artists?splitTags(artistSuffix()):[]);
+  const custom=new Set(artists?[...(Array.isArray(settings.customArtists)?settings.customArtists.filter(t=>typeof t==='string'&&t.trim()):[]),...selected]:[]);
+  artistLibrary.forEach(([, ,tag])=>custom.delete(tag));
+  draft={artists,selected,custom,group:'全部',ranges:{}};
+  for(const id of ['prompt','negative'])draft.ranges[id]=[el(id).selectionStart,el(id).selectionEnd];
+  el('targetGroup').hidden=artists;el('tagTarget').value='prompt';
+  el('pickerTitle').textContent=artists?'默认画师串':'插入词条';el('customGroup').hidden=!artists;
+  el('confirmTags').textContent=artists?'保存画师串':'确认插入';
+  el('tagSearch').value=el('customArtist').value='';renderGroups();renderTags();picker.showModal();el('tagSearch').focus();
+}
+function library(){return draft.artists?[...artistLibrary,...Array.from(draft.custom,t=>['自定义','',t])]:termLibrary}
+function chip(text,click){const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=click;return b}
+function renderGroups(){
+  el('tagGroups').replaceChildren(...Array.from(new Set(['全部',...library().map(t=>t[0])]),name=>{
+    const b=chip(name,()=>{draft.group=name;renderGroups();el('tagGroups').querySelector('[aria-pressed=true]').focus();renderTags()});
+    b.setAttribute('aria-pressed',draft.group===name);return b;
+  }));
+}
+function renderTags(){
+  const q=el('tagSearch').value.trim().toLowerCase(),list=el('tagList');list.replaceChildren();
+  for(const [group,label,tag] of library()){
+    if((draft.group!=='全部'&&group!==draft.group)||!(label+' '+tag).toLowerCase().includes(q))continue;
+    const b=chip(label||tag,()=>{if(!draft.selected.delete(tag))draft.selected.add(tag);b.setAttribute('aria-pressed',draft.selected.has(tag));renderPicked()});
+    if(label){const en=document.createElement('small');en.textContent=tag;b.append(en)}
+    b.dataset.tag=tag;b.setAttribute('aria-pressed',draft.selected.has(tag));list.append(b);
+  }
+  if(!list.childElementCount)list.textContent='没有匹配的标签，试试其他关键词或分类。';renderPicked();
+}
+function renderPicked(){
+  const count=draft.selected.size;el('pickedCount').textContent='已选 '+count+' 项';el('confirmTags').disabled=!draft.artists&&!count;
+  el('pickedTags').replaceChildren(...Array.from(draft.selected,tag=>{
+    const b=chip(tag+' ×',()=>{draft.selected.delete(tag);renderTags();(el('pickedTags').firstElementChild||el('tagSearch')).focus()});b.setAttribute('aria-label','移除 '+tag);return b;
+  }));
+}
+el('promptTerms').onclick=()=>openPicker(false);el('defaultArtists').onclick=()=>openPicker(true);
+el('tagSearch').oninput=renderTags;
+el('addArtist').onclick=()=>{
+  const tags=splitTags(el('customArtist').value);if(!tags.length){el('customArtist').focus();return}
+  for(const tag of tags){if(!artistLibrary.some(t=>t[2]===tag))draft.custom.add(tag);draft.selected.add(tag)}
+  el('customArtist').value=el('tagSearch').value='';draft.group='全部';renderGroups();renderTags();el('customArtist').focus();
+};
+el('customArtist').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();el('addArtist').click()}};
+el('cancelTags').onclick=()=>picker.close();
+el('confirmTags').onclick=()=>{
+  const term=[...draft.selected].join(', ');
+  if(draft.artists){saveSettings({defaultArtists:term,customArtists:[...draft.custom]});updateArtistHelp();picker.close();return}
+  const target=el('tagTarget').value,input=el(target),[start,end]=draft.ranges[target];
+  if(input.disabled)return;picker.close();
+  const before=input.value.slice(0,start),after=input.value.slice(end);
+  const prefix=!before.trim()||/\n\s*$/.test(before)?'':/[,，]\s*$/.test(before)?(/\s$/.test(before)?'':' '):', ';
+  const suffix=!after.trim()||/^\s*[,，.!?;:。！？；：]/.test(after)||/^\s*\n/.test(after)?'':(/^\s/.test(after)?',':', ');
+  input.setRangeText(prefix+term+suffix,start,end,'end');input.focus();
+  input.dispatchEvent(new Event('input',{bubbles:true}));
+};
+el('settingsBtn').onclick=()=>{
+  el('token').value=settings.token||'';
+  el('tokenState').textContent=settings.token?'当前已保存密钥；留空并保存可清除。':'当前未填写密钥，生成前需要先填写。';
+  el('settings').showModal();
+};
+el('settingsForm').addEventListener('submit',event=>{
+  if(event.submitter?.value!=='save')return;
+  const value=el('token').value.trim();saveSettings({token:value});
+  el('settingsBtn').dataset.saved=value?'true':'false';
+  toast('设置已保存');
+});
+el('settingsBtn').dataset.saved=settings.token?'true':'false';
+
+let dbPromise;
+function database(){
+  if(!dbPromise) dbPromise=new Promise((resolve,reject)=>{
+    const req=indexedDB.open('nai-local-studio',1);
+    req.onupgradeneeded=()=>req.result.createObjectStore('works',{keyPath:'id',autoIncrement:true});
+    req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+  }).catch(e=>{dbPromise=null;throw e});
+  return dbPromise;
+}
+async function changeHistory(action){
+  const db=await database();await new Promise((resolve,reject)=>{const tx=db.transaction('works','readwrite');tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);action(tx.objectStore('works'));});
+}
+async function pageOfWorks(before){
+  const db=await database();return new Promise((resolve,reject)=>{const rows=[];const req=db.transaction('works').objectStore('works').openCursor(before===null?null:IDBKeyRange.upperBound(before,true),'prev');req.onerror=()=>reject(req.error);req.onsuccess=()=>{const cur=req.result;if(!cur||rows.length===8)return resolve({rows,more:!!cur});rows.push(cur.value);cur.continue()};});
+}
+let version=0,lastId=null,galleryUrls=[];
+function clearGallery(){version++;lastId=null;el('historyList').replaceChildren();galleryUrls.forEach(URL.revokeObjectURL);galleryUrls=[];el('more').hidden=true;}
+async function loadHistory(){
+  const current=version;el('more').disabled=true;
+  try{const page=await pageOfWorks(lastId);if(current!==version)return;
+    for(const work of page.rows){
+      lastId=work.id;const card=document.createElement('article'),src=URL.createObjectURL(work.blob);galleryUrls.push(src);
+      const preview=document.createElement('button');preview.style.cssText='float:none;width:100%;padding:0;border:0;background:none;cursor:zoom-in';preview.title='查看原图';
+      const img=new Image();img.src=src;img.alt='查看生成原图';preview.append(img);
+      preview.onclick=()=>{el('viewer').querySelector('img').src=src;el('viewer').showModal()};
+      const meta=document.createElement('small');meta.textContent=new Date(work.time).toLocaleString()+' · '+work.width+' × '+work.height+' · '+(work.params.model || 'nai-diffusion-5-full');
+      const prompt=document.createElement('p');prompt.textContent=work.params.prompt;
+      const link=document.createElement('a');link.href=src;link.download='nai-'+work.id+'.png';link.textContent='下载图片';
+      const del=document.createElement('button');del.className='del';del.textContent='删除';
+      del.onclick=async()=>{if(!confirm('仅从当前浏览器删除这张图？'))return;try{await changeHistory(s=>s.delete(work.id));clearGallery();await loadHistory()}catch{el('historyStatus').textContent='删除失败，请重试'}};
+      const actions=document.createElement('div');actions.className='actions';actions.append(link,del);
+      card.append(preview,meta,prompt,actions);el('historyList').append(card);
+    }
+    el('historyStatus').textContent=lastId===null?'还没有历史生成图。':'按生成时间倒序显示';el('more').hidden=!page.more;
+  }catch{if(current===version)el('historyStatus').textContent='无法读取本地历史，请检查浏览器站点存储权限。'}finally{if(current===version)el('more').disabled=false}
+}
+function showView(history){el('create').hidden=history;el('history').hidden=!history;el('createBtn').setAttribute('aria-pressed',!history);el('historyBtn').setAttribute('aria-pressed',history);clearGallery();if(history){el('historyStatus').textContent='读取本地历史…';loadHistory()}}
+el('createBtn').onclick=()=>showView(false);el('historyBtn').onclick=()=>showView(true);el('more').onclick=loadHistory;
+el('viewer').onclose=()=>el('viewer').querySelector('img').removeAttribute('src');
+let resultUrl;
+if(location.protocol==='file:'){el('status').textContent='请启动 node nai-studio.cjs 后访问 http://127.0.0.1:8765';el('submitBtn').disabled=true;}
+let catalog;
+function sizeValid(size,caps){
+  const match=/^(\d{1,4})x(\d{1,4})$/.exec(String(size||''));
+  if(!match)return false;
+  const width=Number(match[1]),height=Number(match[2]),rule=caps.sizeRule;
+  return width>=rule.min&&height>=rule.min&&width<=rule.max&&height<=rule.max&&width%rule.multiple===0&&height%rule.multiple===0&&width*height<=rule.maxPixels;
+}
+function currentSize(){
+  return el('size').value==='custom'?Number(el('sizeW').value)+'x'+Number(el('sizeH').value):el('size').value;
+}
+function applyModel(){
+  const caps=catalog[el('model').value];
+  el('size').replaceChildren(...caps.sizes.map(v=>new Option(v,v)),new Option('自定义尺寸…','custom'));
+  const remembered=/^\d{1,4}x\d{1,4}$/.test(settings.size||'')?settings.size:'';
+  const custom=!!remembered&&!caps.sizes.includes(remembered)&&sizeValid(remembered,caps);
+  el('size').value=custom?'custom':(caps.sizes.includes(remembered)?remembered:caps.sizes[0]);
+  if(custom){const [width,height]=remembered.split('x');el('sizeW').value=Number(width);el('sizeH').value=Number(height);}
+  el('customSize').hidden=el('size').value!=='custom';
+  el('steps').min=caps.steps.min;el('steps').max=caps.steps.max;el('steps').value=caps.steps.default;el('steps').disabled=false;
+  el('stepsHelp').textContent=`可用 ${caps.steps.min}–${caps.steps.max} 步；超过 ${caps.steps.max} 步上游会因点数不足失败。`;
+  el('sampler').replaceChildren(...caps.samplers.map(v=>new Option(v,v)));
+  el('sampler').value=caps.samplers[0];el('sampler').disabled=caps.samplers.length<2;
+  el('samplerHelp').textContent=caps.samplers.length<2?'ⓘ 目前只验证了一个采样器。':'ⓘ 仅列出该模型可用的采样器；上游默认 k_euler_ancestral。';
+  el('negativeTarget').disabled=!caps.negative;el('negativeTarget').textContent=caps.negative?'负面提示词':'负面提示词（模型不支持）';
+  if(!caps.negative)el('tagTarget').value='prompt';
+  el('negative').placeholder=caps.negative?'输入希望避免的内容':'目前服务暂不支持';
+  el('negativeHelp').textContent=caps.negative?'':'ⓘ 目前服务不支持此模型的负面提示词，不会提交此项。';
+  for(const [id,enabled] of [['ref',caps.reference],['negative',caps.negative]]){
+    el(id).disabled=!enabled;if(!enabled)el(id).value='';
+  }
+  el('ref').required=caps.mask;el('maskGroup').hidden=!caps.mask;el('mask').required=caps.mask;el('mask').disabled=!caps.mask;if(!caps.mask)el('mask').value='';
+  const baseNote=caps.mask?'必须上传原图和黑白蒙版，均与输出尺寸一致。白色重绘，黑色尽量保留。':'参考图可选；上传后按已验证的图生图参数生成（强度 0.18，噪声 0）。';
+  el('modelNote').textContent=caps.note?caps.note+' '+baseNote:baseNote;
+  refreshSizeHelp();
+}
+function refreshSizeHelp(){
+  if(el('size').value!=='custom')return;
+  const caps=catalog[el('model').value],ok=sizeValid(currentSize(),caps);
+  el('sizeHelp').textContent=ok?'✓ 尺寸可用':'✕ 宽高须为 64 的倍数，各边 64–2048，总像素不超过 1MP（1048576）';
+  el('sizeHelp').style.color=ok?'':'#ff9a9a';
+}
+if(location.protocol!=='file:')fetch('/models').then(r=>{if(!r.ok)throw Error();return r.json()}).then(data=>{
+  catalog=data;
+  el('model').replaceChildren(...Object.entries(data).map(([id,c])=>new Option(c.label,id)));
+  const initial=(settings.model&&data[settings.model])?settings.model:((presetModel&&data[presetModel])?presetModel:Object.keys(data)[0]);
+  el('model').value=initial;
+  el('model').onchange=()=>{saveSettings({model:el('model').value});applyModel()};
+  el('size').onchange=()=>{
+    const custom=el('size').value==='custom';
+    el('customSize').hidden=!custom;
+    if(custom){if(!sizeValid(currentSize(),catalog[el('model').value])){el('sizeW').value=1024;el('sizeH').value=1024}el('sizeW').focus()}
+    else saveSettings({size:el('size').value});
+    refreshSizeHelp();
+  };
+  for(const id of ['sizeW','sizeH'])el(id).oninput=()=>{refreshSizeHelp();if(sizeValid(currentSize(),catalog[el('model').value]))saveSettings({size:currentSize()})};
+  applyModel();el('submitBtn').disabled=false;
+}).catch(()=>{el('status').textContent='无法加载模型能力，请确认工作台服务已更新后刷新。'});
+el('studio').onsubmit=async event=>{
+  event.preventDefault();const status=el('status'),button=el('submitBtn'),file=el('ref').files[0];
+  if(!catalog||button.disabled)return;
+  const caps=catalog[el('model').value];
+  const body={model:el('model').value,prompt:el('prompt').value.trim(),size:currentSize()};
+  if(!body.prompt){status.textContent='请输入提示词';return;}
+  if(!sizeValid(body.size,caps)){status.textContent='尺寸需为 64 的倍数，各边 64–2048，总像素不超过 1MP';return;}
+  const steps=Number(el('steps').value);
+  if(!Number.isInteger(steps)||steps<caps.steps.min||steps>caps.steps.max){status.textContent=`步数需在 ${caps.steps.min}–${caps.steps.max} 之间`;return;}
+  body.steps=steps;
+  const artists=el('artistDraft').value.trim();
+  if(artists)body.prompt+=(/[,，]$/.test(body.prompt)?' ':', ')+artists;
+  if(file&&(file.size>5*1024*1024||!['image/png','image/jpeg'].includes(file.type))){status.textContent='请选择不超过 5 MB 的 PNG 或 JPEG';return;}
+  if(!el('negative').disabled&&el('negative').value.trim())body.negative_prompt=el('negative').value.trim();
+  if(el('sampler').value)body.sampler=el('sampler').value;
+  button.disabled=true;status.textContent=file?'参考图已提交，正在生成…':'正在生成…';
+  const mask=el('mask').disabled?null:el('mask').files[0];
+  try{
+    for(const [key,f] of [['image',file],['mask',mask]]){
+      if(!f)continue;
+      if(f.size>5*1024*1024)throw Error('每张上传图片不能超过 5 MB');
+      const src=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(Error('读取图片失败'));r.readAsDataURL(f)});
+      const im=new Image();im.src=src;await im.decode();
+      if(mask&&`${im.naturalWidth}x${im.naturalHeight}`!==body.size)throw Error('原图和蒙版尺寸必须均为 '+body.size);
+      if(f.type==='image/png')body[key]=src;
+      else if(key==='image'&&f.type==='image/jpeg'){
+        const canvas=document.createElement('canvas');canvas.width=im.naturalWidth;canvas.height=im.naturalHeight;
+        canvas.getContext('2d').drawImage(im,0,0);body[key]=canvas.toDataURL('image/png');
+        if(body[key].length>22+4*Math.ceil(5*1024*1024/3))throw Error('参考图转换为 PNG 后超过 5 MB');
+      }else throw Error('蒙版须为 PNG');
+    }
+    const headers={'Content-Type':'application/json'};const token=el('token').value.trim();if(token)headers['X-Access-Token']=token;
+    const response=await fetch('/generate',{method:'POST',headers,body:JSON.stringify(body)});
+    const raw=await response.text();let data;try{data=JSON.parse(raw)}catch{throw Error('HTTP '+response.status+' · '+raw.slice(0,200))}
+    if(!response.ok||data.error)throw Error('HTTP '+response.status+' · '+(data.error?.message||data.detail||raw.slice(0,200)));
+    const item=data.data?.[0];const src=item?.b64_json?'data:image/png;base64,'+item.b64_json:item?.url;
+    if(!src||(!item.b64_json&&!/^https?:\/\//i.test(src)))throw Error('响应没有可显示的图片');
+    const img=new Image();img.alt='本次生成结果';img.src=src;await img.decode();
+    const link=document.createElement('a');link.href=src;link.download='nai-output.png';link.textContent='下载图片';
+    el('result').replaceChildren(img,link);
+    if(resultUrl){URL.revokeObjectURL(resultUrl);resultUrl=null}
+    status.textContent='生成完成 · '+img.naturalWidth+' × '+img.naturalHeight;
+    try{
+      const imageResponse=await fetch(src,{credentials:'omit'});if(!imageResponse.ok)throw Error();
+      const blob=await imageResponse.blob();const width=img.naturalWidth,height=img.naturalHeight;
+      resultUrl=URL.createObjectURL(blob);img.src=link.href=resultUrl;delete body.image;delete body.mask;
+      await changeHistory(s=>s.add({time:Date.now(),width,height,params:body,blob}));
+      status.textContent+=' · 已存入本地历史';if(!el('history').hidden)showView(true);
+    }catch{status.textContent+=' · 未保存到本地历史，请直接下载备份。'}
+  }catch(e){status.textContent='生成失败：'+e.message}finally{button.disabled=false}
+};
+</script>
+</body>
+</html>
