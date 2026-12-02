@@ -223,6 +223,8 @@ server {
 | `429` | 并发达到 `NAI_MAX_CONCURRENT`，5 秒后重试 |
 | `413` | 请求体超过 14 MB（单张图上限 5 MB） |
 | `502` | 上游不可达或超时（内置 300 秒上限），检查 `NAI_UPSTREAM` 或所选上游地址 |
+| 静态部署下点生成无反应 / 控制台报 CORS | 浏览器直连的上游未允许跨域，见第 9.3 节；或改用 Node 服务模式 |
+| 静态部署下提示「请先在设置 → 上游里新增上游」 | 静态模式没有服务端默认上游，必须先新增并选中一个自定义上游 |
 | PM2 反复重启 | 看 `pm2 logs nai-studio`；`max_restarts: 10` 后会停止重启，需排查后 `pm2 restart` |
 
 ---
@@ -236,3 +238,63 @@ pm2 restart nai-studio
 
 模型能力改动只需改 `nai-models.config.cjs`，重启后前端刷新页面即可生效，**不需要改 HTML**。
 页面本身没有构建步骤，服务端每次请求都从磁盘读取 HTML，改完刷新浏览器即可。
+
+---
+
+## 9. GitHub Pages（纯静态部署）
+
+不想自己开服务器时，可以把前端托管到 GitHub Pages。仓库已内置 `.github/workflows/pages.yml`。
+
+### 9.1 开启步骤
+
+1. 仓库 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**
+2. 把代码推送到 `master` 或 `main`，工作流自动运行
+3. 构建完成后访问 `https://<用户名>.github.io/<仓库名>/`
+
+工作流做的事：
+
+```bash
+# 组装静态站点（等价于工作流里的步骤）
+mkdir -p _site
+cp "NAI本地绘图.html" _site/index.html
+node -e "const {models}=require('./nai-models.config.cjs');require('fs').writeFileSync('_site/models.json',JSON.stringify(models))"
+```
+
+`_site/` 是本地构建产物，已在 `.gitignore` 中，不参与提交。
+
+### 9.2 与 Node 服务模式的区别
+
+| | Node 服务模式 | GitHub Pages 静态模式 |
+| --- | --- | --- |
+| 模型能力 | `GET /models` | 同目录 `models.json` |
+| 生成请求 | 浏览器 → 本地服务 → 上游 | 浏览器 → 上游（直连） |
+| 上游选择 | 可用「服务端默认」，也可自定义 | 必须新增并选择自定义上游 |
+| 密钥 | 页面填写，服务端转发时不落盘 | 页面填写，保存在浏览器 localStorage |
+| 跨域要求 | 无（同源请求本地服务） | **上游必须允许 CORS** |
+| SSRF 防护 | 服务端校验上游地址 | 无（浏览器无法访问内网，但请自行确认上游可信） |
+
+页面会自动探测：`/models` 可用时进入服务端模式，否则回退读取 `models.json` 进入静态模式，
+并隐藏服务端专属的「访问口令」与「服务端默认」选项。
+
+### 9.3 上游必须允许跨域
+
+静态模式下浏览器直接 `POST {上游}/v1/images/generations`，上游需返回允许跨域的响应头，例如：
+
+```
+Access-Control-Allow-Origin: https://<用户名>.github.io
+Access-Control-Allow-Headers: Content-Type, Authorization
+Access-Control-Allow-Methods: POST, OPTIONS
+```
+
+如果上游不支持 CORS，改用 Node 服务模式（浏览器同源请求本地服务，由服务端转发），或自建反向代理。
+
+### 9.4 本地预览静态模式
+
+```bash
+# 任选一种静态服务器，不要用 file:// 直接打开
+npx serve _site
+# 或
+python -m http.server 8899 --directory _site
+```
+
+访问 <http://127.0.0.1:8899>，页面应显示「上游：未选择」，设置里没有「服务端默认」与「访问口令」。

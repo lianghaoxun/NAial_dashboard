@@ -37,6 +37,7 @@ node nai-studio.cjs
 - **本地历史**：浏览器内保存生成记录，可翻页加载与原图预览
 - **自由切换上游**：在「设置 → 上游」里添加任意中转站地址与密钥，生成时按所选上游转发，不受服务端默认限制
 - **链接预设**：`?upstream=…&token=…&model=…` 一键带入上游、密钥与模型，解析后自动从地址栏移除
+- **纯静态可部署**：没有 Node 服务也能用（如 GitHub Pages），此时浏览器直连你选择的上游
 
 ## 切换上游
 
@@ -54,6 +55,8 @@ node nai-studio.cjs
 - 切换上游不影响模型能力列表（模型配置来自服务端，与上游无关）
 - 上游地址只接受 `http://` 或 `https://`，且默认禁止指向内网地址（见 [DEPLOY.md](DEPLOY.md)）
 - 链接预设可以一步到位：`?upstream=https://your-relay.example.com&token=你的密钥&model=nai-diffusion-5-curated`
+- **纯静态部署（无 Node 服务）时**，浏览器直接请求所选上游，因此该上游必须允许跨域（CORS），
+  否则生成会失败；这类部署下没有「服务端默认」选项，必须先新增一个上游
 
 ---
 
@@ -87,6 +90,17 @@ Windows 请看 [`deploy/pm2.win.example.js`](deploy/pm2.win.example.js)。完整
 
 > `pm2.*.config.js` 已被 `.gitignore` 排除，仓库里只保留脱敏示例。
 
+### 部署到 GitHub Pages（纯静态，无需服务器）
+
+仓库自带 [`.github/workflows/pages.yml`](.github/workflows/pages.yml)，推送到 `master` / `main` 即可自动发布：
+
+1. 仓库 **Settings → Pages → Source** 选择 **GitHub Actions**
+2. 推送代码，工作流会组装静态站点：`NAI本地绘图.html` → `index.html`，由 `nai-models.config.cjs` 生成 `models.json`
+3. 访问 `https://<用户名>.github.io/<仓库名>/`，在「设置 → 上游」里新增上游并填写地址与密钥
+
+纯静态模式下没有 Node 服务，浏览器会直接请求你填写的上游，**该上游必须允许跨域（CORS）**。
+详见 [DEPLOY.md](DEPLOY.md) 的「GitHub Pages」一节。
+
 ---
 
 ## 配置
@@ -116,6 +130,7 @@ nai-studio/
 ├── NAI本地绘图.html              # 前端单页：控件渲染、提交、历史记录
 ├── nai-studio.cjs                # HTTP 服务：静态页、/models、/generate、参数校验、转发上游
 ├── nai-models.config.cjs         # 模型能力的唯一来源（尺寸 / 步数 / 采样器 / 参考图 / 蒙版 / 负面词）
+├── .github/workflows/pages.yml   # GitHub Pages 自动构建与发布
 ├── deploy/
 │   ├── pm2.linux.example.js      # PM2 配置示例（脱敏，Linux）
 │   └── pm2.win.example.js        # PM2 配置示例（脱敏，Windows）
