@@ -66,7 +66,7 @@ function normalizeBase(raw){
   try {
     const url = new URL(raw);
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return String(raw || '').replace(/\/+$/, '');
-    return url.origin + url.pathname.replace(/\/+$/, '').replace(/\/v1$/i, '');
+    return url.origin + url.pathname.replace(/\/+$/, '').replace(/\/v1(\/images\/generations)?$/i, '');
   } catch { return String(raw || '').replace(/\/+$/, ''); }
 }
 async function resolveUpstream(raw){

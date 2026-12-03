@@ -8,7 +8,12 @@
 //   采样器只列实测可用的 6 个；plms/ddim/k_dpm_2*/k_lms/k_dpmpp_3m_sde/ddim_v3 上游报错，
 //   nai_smea / nai_smea_dyn 会静默回退成 k_euler_ancestral，均不开放。
 //   seed 上游接受但两次同种子出图不同，不可复现，故不再提供。
-//   参考图（图生图）与局部重绘（原图+蒙版）均已实测可用。
+//   参考图（图生图）在 V5 上实测可用。
+//
+// 2026-12-03 以本地网关 127.0.0.1:8000 复测（用户确认以此为准）：
+//   V5 Full / V5 Curated 带参考图正常出图；V4.5 Full 带图一律 400，故关闭其参考图。
+//   nai-diffusion-5-full-inpainting 被网关识别但任何参数组合都 400（其它 -inpainting 名字为 503 未知模型），
+//   即该网关无法做局部重绘，故已从列表移除。
 //
 // V4.5 按上游文档补充（文档更新于 2026-09-15）：步数 1~50、尺寸规则与 V5 相同，
 // 但 V4/V4.5 只支持英文/日文提示词（中文会被清洗或返回 400）。
@@ -51,12 +56,10 @@ const list = [
   {
     id: 'nai-diffusion-4-5-full',
     label: 'V4.5 Full',
-    note: 'V4.5 仅支持英文/日文提示词（中文会被清洗或报错）。',
-  },
-  {
-    id: 'nai-diffusion-5-full-inpainting',
-    label: 'V5 Full Inpainting',
-    mask: true,
+    // 2026-12-03 对 127.0.0.1:8000 网关实测：带 image 的请求（仅 image、image+strength）均返回 400
+    //「检查完整模型名、非空 prompt 和本页示例参数」，即该网关不接受 V4.5 的图生图，故关闭参考图。
+    reference: false,
+    note: 'V4.5 仅支持英文/日文提示词（中文会被清洗或报错），且不支持参考图（图生图请用 V5）。',
   },
 ];
 
